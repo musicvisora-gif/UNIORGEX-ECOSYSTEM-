@@ -1,0 +1,547 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'dinhodubinks@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isCurrencyCode(c) {
+      return c is string && c.size() == 3 && c.matches('^[A-Z]{3}$');
+    }
+
+    function isValidPlan(p) {
+      return p in ['FREE', 'PROFESSIONAL', 'PREMIUM', 'ENTERPRISE'];
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email is string && request.auth.token.email_verified == true;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('jobTitle' in data) || (data.jobTitle is string && data.jobTitle.size() <= 80)) &&
+             data.language in ['fr', 'en'] &&
+             data.themeMode in ['dark', 'light', 'system'] &&
+             isCurrencyCode(data.preferredCurrency) &&
+             (!('activeOrgId' in data) || (data.activeOrgId is string && data.activeOrgId.size() <= 128)) &&
+             (!('activeWorkspaceId' in data) || (data.activeWorkspaceId is string && data.activeWorkspaceId.size() <= 128)) &&
+             data.mfaEnforced is bool &&
+             isValidPlan(data.subscriptionPlan);
+    }
+
+    function isValidOrganization(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.sector is string && data.sector.size() >= 2 && data.sector.size() <= 60 &&
+             isCurrencyCode(data.currency) &&
+             isValidPlan(data.plan) &&
+             data.status in ['ACTIVE', 'ARCHIVED', 'SUSPENDED'] &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             (!('invitedEmails' in data) || (data.invitedEmails is list && data.invitedEmails.size() <= 30));
+    }
+
+    function isValidOrgInvitation(data) {
+      return isValidId(data.orgId) &&
+             data.orgName is string && data.orgName.size() >= 2 && data.orgName.size() <= 80 &&
+             data.invitedEmail is string && data.invitedEmail.size() >= 3 && data.invitedEmail.size() <= 200 &&
+             data.role in ['ORG_ADMIN', 'SELLER', 'MEMBER'] &&
+             data.invitedByUid is string && data.invitedByUid.size() >= 1 && data.invitedByUid.size() <= 128 &&
+             data.status in ['PENDING', 'ACCEPTED', 'REVOKED'];
+    }
+
+    function isValidWorkspace(data) {
+      return isValidId(data.orgId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.division in ['CORE', 'BUSINESS', 'COMMERCE', 'CONTROL_CENTER'] &&
+             data.status in ['ACTIVE', 'ARCHIVED'] &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             data.enabledModules is list && data.enabledModules.size() <= 30 &&
+             (data.enabledModules.size() == 0 || data.enabledModules[0] is string);
+    }
+
+    function isValidBusinessRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.orgId) &&
+             isValidId(data.workspaceId) &&
+             data.moduleCode is string && data.moduleCode.size() >= 2 && data.moduleCode.size() <= 40 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.referenceCode is string && data.referenceCode.size() >= 1 && data.referenceCode.size() <= 40 &&
+             data.counterparty is string && data.counterparty.size() <= 100 &&
+             data.amountCents is int && data.amountCents >= 0 && data.amountCents <= 100000000000 &&
+             isCurrencyCode(data.currency) &&
+             data.status in ['DRAFT', 'ACTIVE', 'APPROVED', 'COMPLETED', 'ARCHIVED'] &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string;
+    }
+
+    function isValidMarketplaceListing(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+             data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80 &&
+             (!('orgId' in data) || isValidId(data.orgId)) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 1000 &&
+             data.category in ['PHYSICAL', 'DIGITAL', 'SOFTWARE', 'SERVICE', 'CREATIVE', 'AI_ASSET'] &&
+             data.priceCents is int && data.priceCents >= 0 && data.priceCents <= 100000000000 &&
+             isCurrencyCode(data.currency) &&
+             data.licenseType in ['STANDARD', 'COMMERCIAL', 'ENTERPRISE', 'OPEN'] &&
+             data.published is bool &&
+             data.salesCount is int && data.salesCount >= 0;
+    }
+
+    function isValidCommerceOrder(data) {
+      return data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128 &&
+             data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+             isValidId(data.listingId) &&
+             data.listingTitle is string && data.listingTitle.size() >= 1 && data.listingTitle.size() <= 120 &&
+             data.grossAmountCents is int && data.grossAmountCents >= 0 &&
+             isCurrencyCode(data.currency) &&
+             data.commissionRateBps is int && data.commissionRateBps >= 0 && data.commissionRateBps <= 3000 &&
+             data.commissionAmountCents is int && data.commissionAmountCents >= 0 &&
+             data.netSellerAmountCents is int && data.netSellerAmountCents >= 0 &&
+             (data.commissionAmountCents + data.netSellerAmountCents == data.grossAmountCents) &&
+             data.status in ['PENDING', 'CONFIRMED', 'FULFILLED', 'REFUNDED', 'DISPUTED'] &&
+             data.licenseKey is string && data.licenseKey.size() <= 80 &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[1] is string;
+    }
+
+    function isValidListingReview(data) {
+      return isValidId(data.listingId) &&
+             data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128 &&
+             data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80 &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 500;
+    }
+
+    function isValidOrderMessage(data) {
+      return isValidId(data.orderId) &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 800 &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[1] is string;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 200 &&
+             (!('orgId' in data) || isValidId(data.orgId)) &&
+             data.category in ['SUPPORT', 'PLAN_UPGRADE', 'BILLING', 'COMPLIANCE'] &&
+             (!('requestedPlan' in data) || isValidPlan(data.requestedPlan)) &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 1000 &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'REJECTED'] &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500));
+    }
+
+    function isValidModuleStatus(data) {
+      return isValidId(data.moduleId) &&
+             data.status in ['VALIDATED', 'IN_DEVELOPMENT', 'DESIGN'] &&
+             data.builtScreens is int && data.builtScreens >= 0 && data.builtScreens <= 50 &&
+             data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 200;
+    }
+
+    function isValidAuditLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('orgId' in data) || isValidId(data.orgId)) &&
+             data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 120 &&
+             data.division is string && data.division.size() >= 2 && data.division.size() <= 40 &&
+             data.module is string && data.module.size() >= 2 && data.module.size() <= 60 &&
+             data.severity in ['INFO', 'WARNING', 'CRITICAL'] &&
+             data.details is string && data.details.size() <= 500;
+    }
+
+    function isValidAiInteraction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('orgId' in data) || isValidId(data.orgId)) &&
+             data.assistantRole is string && data.assistantRole.size() >= 2 && data.assistantRole.size() <= 60 &&
+             data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 60 &&
+             data.promptPreview is string && data.promptPreview.size() >= 1 && data.promptPreview.size() <= 500 &&
+             data.responsePreview is string && data.responsePreview.size() >= 1 && data.responsePreview.size() <= 1500 &&
+             data.estimatedTokens is int && data.estimatedTokens >= 0;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.commissionRateBps is int && data.commissionRateBps >= 0 && data.commissionRateBps <= 3000 &&
+             isCurrencyCode(data.baseCurrency) &&
+             data.maintenanceMode is bool &&
+             data.aiGatewayEnabled is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 200;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /platformConfig/{configId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().keys().hasAll(['commissionRateBps', 'baseCurrency', 'maintenanceMode', 'aiGatewayEnabled', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['commissionRateBps', 'baseCurrency', 'maintenanceMode', 'aiGatewayEnabled', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isValidPlatformConfig(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidPlatformConfig(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['commissionRateBps', 'baseCurrency', 'maintenanceMode', 'aiGatewayEnabled', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /moduleStatuses/{moduleId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() &&
+                               isValidId(moduleId) &&
+                               incoming().moduleId == moduleId &&
+                               incoming().keys().hasAll(['moduleId', 'status', 'builtScreens', 'updatedBy', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['moduleId', 'status', 'builtScreens', 'updatedBy', 'updatedAt']) &&
+                               isValidModuleStatus(incoming()) &&
+                               incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       (incoming().subscriptionPlan == 'FREE' || isAdmin()) &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'language', 'themeMode', 'preferredCurrency', 'mfaEnforced', 'subscriptionPlan', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'jobTitle', 'language', 'themeMode', 'preferredCurrency', 'activeOrgId', 'activeWorkspaceId', 'mfaEnforced', 'subscriptionPlan', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if (isOwner(userId) || isAdmin()) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         (isOwner(userId) && incoming().subscriptionPlan == existing().subscriptionPlan &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'jobTitle', 'language', 'themeMode', 'preferredCurrency', 'activeOrgId', 'activeWorkspaceId', 'mfaEnforced', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'jobTitle', 'language', 'themeMode', 'preferredCurrency', 'activeOrgId', 'activeWorkspaceId', 'mfaEnforced', 'subscriptionPlan', 'updatedAt']))
+                       );
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isSignedIn() && (request.auth.uid in existing().memberUids || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(orgId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       (incoming().plan == 'FREE' || isAdmin()) &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'sector', 'currency', 'plan', 'status', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'name', 'sector', 'currency', 'plan', 'status', 'memberUids', 'invitedEmails', 'createdAt', 'updatedAt']) &&
+                       isValidOrganization(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+                       isValidId(orgId) &&
+                       isValidOrganization(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         (existing().ownerId == request.auth.uid && incoming().plan == existing().plan &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sector', 'currency', 'status', 'memberUids', 'invitedEmails', 'updatedAt'])) ||
+                         (hasVerifiedEmail() &&
+                          ('invitedEmails' in existing()) &&
+                          request.auth.token.email.lower() in existing().invitedEmails &&
+                          incoming().plan == existing().plan &&
+                          incoming().name == existing().name &&
+                          incoming().sector == existing().sector &&
+                          incoming().currency == existing().currency &&
+                          incoming().status == existing().status &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() <= existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'invitedEmails', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sector', 'currency', 'plan', 'status', 'memberUids', 'invitedEmails', 'updatedAt']))
+                       );
+      allow delete: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /orgInvitations/{inviteId} {
+      allow get, list: if isSignedIn() && (
+        resource.data.invitedByUid == request.auth.uid ||
+        (hasVerifiedEmail() && resource.data.invitedEmail == request.auth.token.email.lower()) ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       incoming().invitedByUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['orgId', 'orgName', 'invitedEmail', 'role', 'invitedByUid', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['orgId', 'orgName', 'invitedEmail', 'role', 'invitedByUid', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidOrgInvitation(incoming()) &&
+                       exists(/databases/$(database)/documents/organizations/$(incoming().orgId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/organizations/$(incoming().orgId)).data.memberUids &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidOrgInvitation(incoming()) &&
+                       incoming().orgId == existing().orgId &&
+                       incoming().invitedByUid == existing().invitedByUid &&
+                       incoming().invitedEmail == existing().invitedEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         (existing().invitedByUid == request.auth.uid && incoming().status == 'REVOKED') ||
+                         (hasVerifiedEmail() && existing().invitedEmail == request.auth.token.email.lower() && existing().status == 'PENDING' && incoming().status == 'ACCEPTED') ||
+                         isAdmin()
+                       ) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && (existing().invitedByUid == request.auth.uid || isAdmin());
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && (request.auth.uid in existing().memberUids || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().keys().hasAll(['orgId', 'ownerId', 'name', 'division', 'status', 'memberUids', 'enabledModules', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['orgId', 'ownerId', 'name', 'division', 'status', 'memberUids', 'enabledModules', 'createdAt', 'updatedAt']) &&
+                       isValidWorkspace(incoming()) &&
+                       exists(/databases/$(database)/documents/organizations/$(incoming().orgId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/organizations/$(incoming().orgId)).data.memberUids &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       isValidWorkspace(incoming()) &&
+                       incoming().orgId == existing().orgId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (existing().ownerId == request.auth.uid || isAdmin()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'division', 'status', 'memberUids', 'enabledModules', 'updatedAt']);
+      allow delete: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /businessRecords/{recordId} {
+      allow get: if isSignedIn() && (request.auth.uid in existing().memberUids || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().userId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['userId', 'orgId', 'workspaceId', 'moduleCode', 'title', 'referenceCode', 'counterparty', 'amountCents', 'currency', 'status', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'orgId', 'workspaceId', 'moduleCode', 'title', 'referenceCode', 'counterparty', 'amountCents', 'currency', 'status', 'notes', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       isValidBusinessRecord(incoming()) &&
+                       exists(/databases/$(database)/documents/organizations/$(incoming().orgId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/organizations/$(incoming().orgId)).data.memberUids &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       isValidBusinessRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().orgId == existing().orgId &&
+                       incoming().workspaceId == existing().workspaceId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (existing().status != 'ARCHIVED' || isAdmin()) &&
+                       (request.auth.uid in existing().memberUids || existing().userId == request.auth.uid || isAdmin()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['moduleCode', 'title', 'referenceCode', 'counterparty', 'amountCents', 'currency', 'status', 'notes', 'updatedAt']);
+      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /marketplaceListings/{listingId} {
+      allow get: if isSignedIn() && (existing().published == true || existing().sellerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || resource.data.sellerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       incoming().sellerId == request.auth.uid &&
+                       incoming().salesCount == 0 &&
+                       incoming().keys().hasAll(['sellerId', 'sellerName', 'title', 'description', 'category', 'priceCents', 'currency', 'licenseType', 'published', 'salesCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['sellerId', 'sellerName', 'orgId', 'title', 'description', 'category', 'priceCents', 'currency', 'licenseType', 'published', 'salesCount', 'createdAt', 'updatedAt']) &&
+                       isValidMarketplaceListing(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       isValidMarketplaceListing(incoming()) &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         ((existing().sellerId == request.auth.uid || isAdmin()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'priceCents', 'currency', 'licenseType', 'published', 'updatedAt'])) ||
+                         (existing().published == true &&
+                          incoming().salesCount == existing().salesCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['salesCount', 'updatedAt']))
+                       );
+      allow delete: if isSignedIn() && (existing().sellerId == request.auth.uid || isAdmin());
+    }
+
+    match /commerceOrders/{orderId} {
+      allow get: if isSignedIn() && (request.auth.uid in existing().participantUids || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.participantUids || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       incoming().buyerId == request.auth.uid &&
+                       request.auth.uid in incoming().participantUids &&
+                       incoming().sellerId in incoming().participantUids &&
+                       incoming().status == 'CONFIRMED' &&
+                       incoming().keys().hasAll(['buyerId', 'sellerId', 'listingId', 'listingTitle', 'grossAmountCents', 'currency', 'commissionRateBps', 'commissionAmountCents', 'netSellerAmountCents', 'status', 'licenseKey', 'participantUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['buyerId', 'sellerId', 'listingId', 'listingTitle', 'grossAmountCents', 'currency', 'commissionRateBps', 'commissionAmountCents', 'netSellerAmountCents', 'status', 'licenseKey', 'participantUids', 'createdAt', 'updatedAt']) &&
+                       isValidCommerceOrder(incoming()) &&
+                       exists(/databases/$(database)/documents/marketplaceListings/$(incoming().listingId)) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidCommerceOrder(incoming()) &&
+                       incoming().buyerId == existing().buyerId &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().listingId == existing().listingId &&
+                       incoming().grossAmountCents == existing().grossAmountCents &&
+                       incoming().commissionAmountCents == existing().commissionAmountCents &&
+                       incoming().netSellerAmountCents == existing().netSellerAmountCents &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (existing().status != 'REFUNDED' || isAdmin()) &&
+                       (
+                         (existing().sellerId == request.auth.uid && incoming().status in ['FULFILLED', 'REFUNDED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'licenseKey', 'updatedAt'])) ||
+                         (existing().buyerId == request.auth.uid && incoming().status == 'DISPUTED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'licenseKey', 'updatedAt']))
+                       );
+      allow delete: if false;
+    }
+
+    match /listingReviews/{reviewId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       incoming().buyerId == request.auth.uid &&
+                       incoming().keys().hasAll(['listingId', 'buyerId', 'buyerName', 'rating', 'comment', 'createdAt']) &&
+                       incoming().keys().hasOnly(['listingId', 'buyerId', 'buyerName', 'rating', 'comment', 'createdAt']) &&
+                       isValidListingReview(incoming()) &&
+                       exists(/databases/$(database)/documents/marketplaceListings/$(incoming().listingId)) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && (existing().buyerId == request.auth.uid || isAdmin());
+    }
+
+    match /orderMessages/{messageId} {
+      allow get, list: if isSignedIn() && (request.auth.uid in resource.data.participantUids || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().senderId == request.auth.uid &&
+                       request.auth.uid in incoming().participantUids &&
+                       incoming().keys().hasAll(['orderId', 'senderId', 'senderName', 'text', 'participantUids', 'createdAt']) &&
+                       incoming().keys().hasOnly(['orderId', 'senderId', 'senderName', 'text', 'participantUids', 'createdAt']) &&
+                       isValidOrderMessage(incoming()) &&
+                       exists(/databases/$(database)/documents/commerceOrders/$(incoming().orderId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/commerceOrders/$(incoming().orderId)).data.participantUids &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['userId', 'userEmail', 'category', 'subject', 'description', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userEmail', 'orgId', 'category', 'requestedPlan', 'subject', 'description', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         (existing().userId == request.auth.uid && incoming().status == 'RESOLVED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']))
+                       );
+      allow delete: if isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'actorEmail', 'action', 'division', 'module', 'severity', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'orgId', 'actorEmail', 'action', 'division', 'module', 'severity', 'details', 'createdAt']) &&
+                       isValidAuditLog(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+
+    match /aiInteractions/{interactionId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(interactionId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'assistantRole', 'modelName', 'promptPreview', 'responsePreview', 'estimatedTokens', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'orgId', 'assistantRole', 'modelName', 'promptPreview', 'responsePreview', 'estimatedTokens', 'createdAt']) &&
+                       isValidAiInteraction(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+  }
+}

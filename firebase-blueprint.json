@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Universal UNIORGEX identity and user preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "jobTitle": { "type": "string" },
+        "language": { "type": "string", "enum": ["fr", "en"] },
+        "themeMode": { "type": "string", "enum": ["dark", "light", "system"] },
+        "preferredCurrency": { "type": "string" },
+        "activeOrgId": { "type": "string" },
+        "activeWorkspaceId": { "type": "string" },
+        "mfaEnforced": { "type": "boolean" },
+        "subscriptionPlan": { "type": "string", "enum": ["FREE", "PROFESSIONAL", "PREMIUM", "ENTERPRISE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "language", "themeMode", "preferredCurrency", "mfaEnforced", "subscriptionPlan", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Multi-tenant isolated organization with RBAC members and pending email invitations",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "sector": { "type": "string" },
+        "currency": { "type": "string" },
+        "plan": { "type": "string", "enum": ["FREE", "PROFESSIONAL", "PREMIUM", "ENTERPRISE"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "ARCHIVED", "SUSPENDED"] },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "invitedEmails": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "sector", "currency", "plan", "status", "memberUids", "createdAt", "updatedAt"]
+    },
+    "OrgInvitation": {
+      "title": "OrgInvitation",
+      "description": "RBAC team invitation for an UNIORGEX organization",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "orgName": { "type": "string" },
+        "invitedEmail": { "type": "string" },
+        "role": { "type": "string", "enum": ["ORG_ADMIN", "SELLER", "MEMBER"] },
+        "invitedByUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REVOKED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgName", "invitedEmail", "role", "invitedByUid", "status", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Division workspace scoped to an organization",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "division": { "type": "string", "enum": ["CORE", "BUSINESS", "COMMERCE", "CONTROL_CENTER"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "ARCHIVED"] },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "enabledModules": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "ownerId", "name", "division", "status", "memberUids", "enabledModules", "createdAt", "updatedAt"]
+    },
+    "BusinessRecord": {
+      "title": "BusinessRecord",
+      "description": "Org-isolated ERP operational record across all 24 UNIORGEX BUSINESS modules",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "workspaceId": { "type": "string" },
+        "moduleCode": { "type": "string" },
+        "title": { "type": "string" },
+        "referenceCode": { "type": "string" },
+        "counterparty": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAFT", "ACTIVE", "APPROVED", "COMPLETED", "ARCHIVED"] },
+        "notes": { "type": "string" },
+        "memberUids": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "orgId", "workspaceId", "moduleCode", "title", "referenceCode", "counterparty", "amountCents", "currency", "status", "memberUids", "createdAt", "updatedAt"]
+    },
+    "MarketplaceListing": {
+      "title": "MarketplaceListing",
+      "description": "Global marketplace product, digital asset, software, or service listing",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "orgId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["PHYSICAL", "DIGITAL", "SOFTWARE", "SERVICE", "CREATIVE", "AI_ASSET"] },
+        "priceCents": { "type": "integer" },
+        "currency": { "type": "string" },
+        "licenseType": { "type": "string", "enum": ["STANDARD", "COMMERCIAL", "ENTERPRISE", "OPEN"] },
+        "published": { "type": "boolean" },
+        "salesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "title", "description", "category", "priceCents", "currency", "licenseType", "published", "salesCount", "createdAt", "updatedAt"]
+    },
+    "CommerceOrder": {
+      "title": "CommerceOrder",
+      "description": "Marketplace order with 5% UNIORGEX commission in original ISO 4217 currency",
+      "type": "object",
+      "properties": {
+        "buyerId": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "listingId": { "type": "string" },
+        "listingTitle": { "type": "string" },
+        "grossAmountCents": { "type": "integer" },
+        "currency": { "type": "string" },
+        "commissionRateBps": { "type": "integer" },
+        "commissionAmountCents": { "type": "integer" },
+        "netSellerAmountCents": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "CONFIRMED", "FULFILLED", "REFUNDED", "DISPUTED"] },
+        "licenseKey": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerId", "sellerId", "listingId", "listingTitle", "grossAmountCents", "currency", "commissionRateBps", "commissionAmountCents", "netSellerAmountCents", "status", "licenseKey", "participantUids", "createdAt", "updatedAt"]
+    },
+    "ListingReview": {
+      "title": "ListingReview",
+      "description": "Customer rating and review for a marketplace listing",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string" },
+        "buyerId": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "buyerId", "buyerName", "rating", "comment", "createdAt"]
+    },
+    "OrderMessage": {
+      "title": "OrderMessage",
+      "description": "Buyer-seller order communication message",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "senderId", "senderName", "text", "participantUids", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Support, compliance, or subscription plan upgrade request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "orgId": { "type": "string" },
+        "category": { "type": "string", "enum": ["SUPPORT", "PLAN_UPGRADE", "BILLING", "COMPLIANCE"] },
+        "requestedPlan": { "type": "string" },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED", "REJECTED"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "category", "subject", "description", "status", "createdAt", "updatedAt"]
+    },
+    "ModuleStatusOverride": {
+      "title": "ModuleStatusOverride",
+      "description": "Live Control Center status and built-screen progress for any of the 84 modules",
+      "type": "object",
+      "properties": {
+        "moduleId": { "type": "string" },
+        "status": { "type": "string", "enum": ["VALIDATED", "IN_DEVELOPMENT", "DESIGN"] },
+        "builtScreens": { "type": "integer" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["moduleId", "status", "builtScreens", "updatedBy", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and operational audit trail",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "division": { "type": "string" },
+        "module": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "actorEmail", "action", "division", "module", "severity", "details", "createdAt"]
+    },
+    "AiInteraction": {
+      "title": "AiInteraction",
+      "description": "Logged interaction with UNIORGEX AI Gateway",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "assistantRole": { "type": "string" },
+        "modelName": { "type": "string" },
+        "promptPreview": { "type": "string" },
+        "responsePreview": { "type": "string" },
+        "estimatedTokens": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "assistantRole", "modelName", "promptPreview", "responsePreview", "estimatedTokens", "createdAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Global platform governance settings managed by UNIORGEX Control Center owner",
+      "type": "object",
+      "properties": {
+        "commissionRateBps": { "type": "integer" },
+        "baseCurrency": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "aiGatewayEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commissionRateBps", "baseCurrency", "maintenanceMode", "aiGatewayEnabled", "updatedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": { "schema": { "type": "object" }, "description": "Server-managed administrator UIDs" },
+    "/platformConfig/{configId}": { "schema": { "$ref": "#/entities/PlatformConfig" }, "description": "Global UNIORGEX configuration" },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profiles" },
+    "/organizations/{orgId}": { "schema": { "$ref": "#/entities/Organization" }, "description": "Organizations" },
+    "/orgInvitations/{inviteId}": { "schema": { "$ref": "#/entities/OrgInvitation" }, "description": "Organization RBAC invitations" },
+    "/workspaces/{workspaceId}": { "schema": { "$ref": "#/entities/Workspace" }, "description": "Workspaces" },
+    "/businessRecords/{recordId}": { "schema": { "$ref": "#/entities/BusinessRecord" }, "description": "ERP records" },
+    "/marketplaceListings/{listingId}": { "schema": { "$ref": "#/entities/MarketplaceListing" }, "description": "Marketplace listings" },
+    "/commerceOrders/{orderId}": { "schema": { "$ref": "#/entities/CommerceOrder" }, "description": "Marketplace orders" },
+    "/listingReviews/{reviewId}": { "schema": { "$ref": "#/entities/ListingReview" }, "description": "Listing reviews and ratings" },
+    "/orderMessages/{messageId}": { "schema": { "$ref": "#/entities/OrderMessage" }, "description": "Buyer-seller order messages" },
+    "/supportTickets/{ticketId}": { "schema": { "$ref": "#/entities/SupportTicket" }, "description": "Support & subscription upgrade tickets" },
+    "/moduleStatuses/{moduleId}": { "schema": { "$ref": "#/entities/ModuleStatusOverride" }, "description": "84-module live status registry" },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable audit logs" },
+    "/aiInteractions/{interactionId}": { "schema": { "$ref": "#/entities/AiInteraction" }, "description": "AI Gateway history" }
+  }
+}
